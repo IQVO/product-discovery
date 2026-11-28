@@ -1,0 +1,20 @@
+{
+  "name": "com.retailnetwork.storefront/product-discovery",
+  "version": "0.1.5",
+  "title": "Product Discovery MCP",
+  "description": "The read side of browsing and search: one ProductView per catalogue item (title, flags, content, categoryId, list and effective price, inStock, purchasable; the category path is joined from CategoryView at query time) and one CategoryView (tree plus purchasable counts), fed by events from offer-availability, product-content and pricing, searched with PostgreSQL full-text search and pg_trgm (D9), behind a port so a dedicated engine is a later adapter swap.",
+  "websiteUrl": "https://iqvo.github.io/product-discovery/",
+  "repository": {
+    "url": "https://github.com/IQVO/product-discovery",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://localhost:8010/api/mcp/product-discovery",
+      "protocolVersions": [
+        "2026-07-28"
+      ]
+    }
+  ]
+}

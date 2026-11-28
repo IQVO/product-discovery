@@ -1,0 +1,163 @@
+# Interactions of product-discovery (STANDARD.md Part B): every call this
+# context MAKES (technology + operation + business) and every event it consumes.
+#
+# event.publish interactions: NONE. product-discovery publishes nothing
+# (CLAUDE.md hard rule 3, ADR 0003: publishes: [], no outbox, no relay, no
+# retailnetwork.product-discovery.events topic; ecosystem CONTEXTS topics: []).
+# Its only Kafka writes are dead letters to <topic>.dlq, which are not domain events.
+#
+# Outbound rest interactions: five snapshot reads made ONLY by cmd/rebuild
+# (use case Rebuilder, ADR 0003/0006, the optional default-off one-shot Helm Job),
+# never on a user request. They are exactly the routes in docs/network-ohs-allowlist.yaml.
+# The trigger of that job is not an API, an event or a cron: it is an operator
+# enabling rebuild.enabled for one helm upgrade. It is written as kind schedule with
+# the job name as ref (STANDARD D-8 has no operator-run kind); gap for the standard.
+# No mcp / a2a interactions: the MCP server and the A2A agent are read-only and call no sibling.
+#
+# Subscriptions: three consumed topics, eleven event types, all folded by
+# usecases.Consumer (one Apply... method per type) into ProductView / CategoryView.
+apiVersion: warehouse/interactions/v1
+application: ../application.yaml
+
+interactions:
+
+  # --- Rebuilder.Run: seeds ProductView and CategoryView from paged snapshot reads
+  - id: rebuilder-call-browse-catalog
+    technology: rest
+    operation:
+      asset: offer-availability/openapi
+      id: browseCatalog
+      effect: read
+      rest: { method: GET, path: /catalog }
+    business:
+      capability: discovery.projection-rebuild
+      process: projection-rebuild
+      useCase: Rebuilder
+      triggers:
+        - { kind: schedule, ref: rebuild-job, actor: "human:operator" }
+      purpose: Page the item master's catalogue so every ProductView row is created with its title and hazmat/fragile flags, and discontinued items are marked DISCONTINUED.
+      criticality: blocking
+      onFailure: the rebuild run aborts at the catalog step and is safe to run again; ProductView keeps whatever the consumers folded
+
+  - id: rebuilder-call-list-listings
+    technology: rest
+    operation:
+      asset: offer-availability/openapi
+      id: listListings
+      effect: read
+      rest: { method: GET, path: /listings }
+    business:
+      capability: discovery.projection-rebuild
+      process: projection-rebuild
+      useCase: Rebuilder
+      triggers:
+        - { kind: schedule, ref: rebuild-job, actor: "human:operator" }
+      purpose: Page the listings (state, claimed quantity, asOf) to seed each ProductView's listings and the ListingItemMap, so inStock and purchasable can be computed.
+      criticality: blocking
+      onFailure: the rebuild run aborts at the listings step and is safe to run again; inStock stays as the consumers folded it
+
+  - id: rebuilder-call-list-item-prices
+    technology: rest
+    operation:
+      asset: pricing/openapi
+      id: listItemPrices
+      effect: read
+      rest: { method: GET, path: /item-prices }
+    business:
+      capability: discovery.projection-rebuild
+      process: projection-rebuild
+      useCase: Rebuilder
+      triggers:
+        - { kind: schedule, ref: rebuild-job, actor: "human:operator" }
+      purpose: Page the item prices (list and effective price, version, withdrawn) to seed the price of each ProductView under the price version guard.
+      criticality: blocking
+      onFailure: the rebuild run aborts at the item prices step and is safe to run again; prices stay as the consumers folded them
+
+  - id: rebuilder-call-list-product-contents
+    technology: rest
+    operation:
+      asset: product-content/openapi
+      id: listProductContents
+      effect: read
+      rest: { method: GET, path: /product-contents }
+    business:
+      capability: discovery.projection-rebuild
+      process: projection-rebuild
+      useCase: Rebuilder
+      triggers:
+        - { kind: schedule, ref: rebuild-job, actor: "human:operator" }
+      purpose: Page the product contents (PUBLISHED or RETIRED revisions) to seed each ProductView's content under the content revision guard.
+      criticality: blocking
+      onFailure: the rebuild run aborts at the product contents step and is safe to run again; content stays as the consumers folded it
+
+  - id: rebuilder-call-list-categories
+    technology: rest
+    operation:
+      asset: product-content/openapi
+      id: listCategories
+      effect: read
+      rest: { method: GET, path: /categories }
+    business:
+      capability: discovery.projection-rebuild
+      process: projection-rebuild
+      useCase: Rebuilder
+      triggers:
+        - { kind: schedule, ref: rebuild-job, actor: "human:operator" }
+      purpose: Read the last published category tree to replace CategoryView under the tree version guard.
+      criticality: blocking
+      onFailure: the rebuild run aborts at the categories step and is safe to run again; CategoryView keeps the tree the consumer folded
+
+subscriptions:
+
+  - id: consume-offer-availability-receive-offer-availability-events
+    operation:
+      asset: offer-availability/asyncapi
+      id: publishOfferAvailabilityEvents
+      consumerOperation: receiveOfferAvailabilityEvents
+      event:
+        channel: retailnetwork.offer-availability.events
+        types:
+          - com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemCreated
+          - com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemDiscontinued
+          - com.retailnetwork.commerce.offer-availability.listing.ListingCreated
+          - com.retailnetwork.commerce.offer-availability.listing.ListingAvailabilityChanged
+          - com.retailnetwork.commerce.offer-availability.listing.ListingSuppressed
+          - com.retailnetwork.commerce.offer-availability.listing.ListingRestored
+    business:
+      capability: discovery.product-view
+      process: product-view-projection
+      useCases: [Consumer]
+      purpose: Fold item and listing facts into ProductView (title and flags, ListingItemMap, per-listing quantity under the asOf guard, inStock, purchasable, discontinued).
+
+  - id: consume-product-content-receive-product-content-events
+    operation:
+      asset: product-content/asyncapi
+      id: publishProductContentEvents
+      consumerOperation: receiveProductContentEvents
+      event:
+        channel: retailnetwork.product-content.events
+        types:
+          - com.retailnetwork.storefront.product-content.productcontent.ProductContentPublished
+          - com.retailnetwork.storefront.product-content.productcontent.ProductContentRetired
+          - com.retailnetwork.storefront.product-content.categorytree.CategoryTreePublished
+    business:
+      capability: discovery.product-view
+      process: product-view-projection
+      useCases: [Consumer]
+      purpose: Fold published and retired content into ProductView under the revision guard, and replace CategoryView with each published category tree under the version guard.
+
+  - id: consume-pricing-receive-pricing-events
+    operation:
+      asset: pricing/asyncapi
+      id: publishPricingEvents
+      consumerOperation: receivePricingEvents
+      event:
+        channel: retailnetwork.pricing.events
+        types:
+          - com.retailnetwork.storefront.pricing.itemprice.ItemPriceChanged
+          - com.retailnetwork.storefront.pricing.itemprice.ItemPriceWithdrawn
+    business:
+      capability: discovery.product-view
+      process: product-view-projection
+      useCases: [Consumer]
+      purpose: Fold list and effective prices (or their withdrawal) into ProductView under the price version guard.
