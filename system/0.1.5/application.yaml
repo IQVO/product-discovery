@@ -1,0 +1,35 @@
+# product-discovery 0.1.5 (v0.1.5, e9ec34a) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/application/v1
+application:
+  id: product-discovery
+  name: Product Discovery
+  kind: bounded-context
+  version: 0.1.5
+  description: Product Discovery - the read side of browsing and search (ProductView and CategoryView
+    projections, full-text search, facets); consumes offer-availability, product-content and pricing events
+    and publishes nothing
+  repository: https://github.com/IQVO/product-discovery
+  owners:
+  - claudioed
+  lifecycle: production
+subdomain:
+  id: storefront
+  name: Digital Storefront
+  summary: 'The digital storefront: a separate domain inside the retail-network organization that owns
+    what a shopper sees, holds in a cart, pays and is charged.'
+boundedContext:
+  id: product-discovery
+  name: Product Discovery
+  classification: Supporting
+  tier: Digital Storefront, storefront tier
+  purpose: 'The read side of browsing and search: one ProductView per catalogue item (title, flags, content,
+    categoryId, list and effective price, inStock, purchasable; the category path is joined from CategoryView
+    at query time) and one CategoryView (tree plus purchasable counts), fed by events from offer-availability,
+    product-content and pricing, searched with PostgreSQL full-text search and pg_trgm (D9), behind a
+    port so a dedicated engine is a later adapter swap.'
+  publishes: []
+tags:
+- product
+- category
+assets: system-assets.yaml
+interactions: interactions.yaml
