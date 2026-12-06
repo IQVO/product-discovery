@@ -25,7 +25,7 @@ Source: `internal/adapters/inbound/http/server.go`, `internal/adapters/inbound/h
 | REST | `apis/openapi.yaml` (OpenAPI 3.0.3, version 1.0.0) | The pages under *REST* in the sidebar are generated from the spec with `npm run gen-api-docs`; do not edit them by hand. The spec names one server, `http://localhost:8080`. Through Kong in the kind cluster the routes are under `/api/product-discovery` (prefix stripped) |
 | Events | `apis/asyncapi.yaml` (AsyncAPI 3.0.0, version 1.0.0) | The service **consumes** eleven event types and publishes none; see the [event catalogue](/docs/api-reference/events) and [Domain events](/docs/ddd/domain-events) |
 | MCP | [ADR 0009](/docs/adr/0009-read-only-mcp-server), `internal/adapters/inbound/mcp`, `cmd/mcp`, [MCP tools](/docs/mcp/tools) | Streamable HTTP, stateless, on `/mcp` and `/`, port 8090 (through Kong `/api/mcp/product-discovery`, rewritten to `/mcp`). Two read-only tools, both authority `L1`: `search_products` and `get_product`; one resource and one prompt |
-| A2A | [ADR 0007](/docs/adr/0007-a2a-inbound-adapter), `internal/adapters/inbound/a2a`, `cmd/a2a` | JSON-RPC 2.0 on `/` and `/a2a`, Agent Card at `/.well-known/agent-card.json`, port 8093 (through Kong `/api/a2a/product-discovery`, rewritten to `/`). Two read-only skills, no write skill: `search_products` and `get_product` |
+| A2A | [ADR 0007](/docs/adr/0007-a2a-inbound-adapter), `internal/adapters/inbound/a2a`, `cmd/a2a` | JSON-RPC 2.0 on `/` and `/a2a`, Agent Card at `/.well-known/agent-card.json`, port 8093 (through Kong `/api/a2a/product-discovery`, rewritten to `/`). Two read-only skills, no write skill, both authority `L1` (skill tag `authority:L1`, [ADR 0010](/docs/adr/0010-agent-authority-levels)): `search_products` and `get_product` |
 
 ## Endpoints
 
@@ -67,10 +67,13 @@ text queries. `nextCursor` is absent on the last page.
 security scheme (the surface is unauthenticated). The same read use cases back REST and A2A, so answers match;
 `cmd/a2a`'s parity test compares both surfaces.
 
-| Skill | Arguments | Backed by | Answer |
-| --- | --- | --- | --- |
-| `search_products` | the query parameters of `GET /products` under the same names: `q`, `categoryId`, `inStock`, `priceMin`, `priceMax`, `sort`, `after`, `limit`, all optional | `Queries.SearchProducts` | `data.search` with `hits`, `facets`, `categorySuggestions`, `next` |
-| `get_product` | `catalogItemId` (required) | `Queries.GetProduct` | `data.product`, the product view |
+| Skill | Authority | Arguments | Backed by | Answer |
+| --- | --- | --- | --- | --- |
+| `search_products` | L1 | the query parameters of `GET /products` under the same names: `q`, `categoryId`, `inStock`, `priceMin`, `priceMax`, `sort`, `after`, `limit`, all optional | `Queries.SearchProducts` | `data.search` with `hits`, `facets`, `categorySuggestions`, `next` |
+| `get_product` | L1 | `catalogItemId` (required) | `Queries.GetProduct` | `data.product`, the product view |
+
+Every skill carries the Agent Card tag `authority:L1` (Agentic Standard v2 AS-1,
+[ADR 0010](/docs/adr/0010-agent-authority-levels)); `internal/adapters/inbound/a2a/authority_test.go` pins it.
 
 A request is a JSON-RPC 2.0 `SendMessage` call (header `A2A-Version: 1.0`) on `/` or `/a2a` whose message's first part is a Data part (or a Text part holding the same JSON):
 

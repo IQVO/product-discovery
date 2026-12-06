@@ -98,7 +98,8 @@ unaffected.
 ## Downstream: agents (A2A)
 
 `cmd/a2a` serves the read-only Agent2Agent agent for delegating agents: JSON-RPC 2.0 over HTTP on `/` and
-`/a2a`, the Agent Card at `/.well-known/agent-card.json`, two skills (`search_products`, `get_product`).
+`/a2a`, the Agent Card at `/.well-known/agent-card.json`, two skills (`search_products`, `get_product`), both tagged `authority:L1`
+([ADR 0010](/docs/adr/0010-agent-authority-levels)).
 Through the edge the agent is under `/api/a2a/product-discovery` (rewritten to `/`) when `a2a.route.enabled`
 is set; `warehouse-infra` enables it. A2A is a delegation channel, not a data-sync channel: facts between
 contexts still travel as CloudEvents on Kafka ([ADR 0007](/docs/adr/0007-a2a-inbound-adapter)). The agent makes
