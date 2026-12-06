@@ -111,7 +111,6 @@ Stated so nobody looks for them:
 
 - **No published events**: no outbox, no relay, no `retailnetwork.product-discovery.events` topic, no analytics
   topic. Nothing in the fleet can subscribe to this context.
-- **No MCP server** (`cmd/mcp` does not exist).
 - **No call to the warehouse-systems fleet**: the context never consumes a `warehouse.*` topic and never calls
   a WMS or WES service.
 - **No call to `shopping-cart`, `checkout` or `customer-payments`**, and none from them: the cart keeps its own
