@@ -13,6 +13,8 @@ consumers in one process), `cmd/rebuild` (operator-run snapshot re-seed,
 shipped as an optional default-off Helm Job, ADR 0006) and `cmd/a2a`
 (read-only Agent2Agent agent, ADR 0007).
 
+Agent authority: every MCP tool and A2A skill declares a level (`com.warehouse/authority` _meta / `authority:L<n>` skill tag; L1 read, L2 recommend, L3 write - ADR 0010).
+
 ## Hard rules (each one is fitness-tested or decided in an ADR)
 
 1. **Hexagonal dependency rule.** `internal/domain` imports nothing outside the

@@ -60,7 +60,9 @@ const modeJSON = "application/json"
 // exposes. The card declares no security schemes on purpose: this surface is
 // unauthenticated by the same fleet-wide decision as REST (see the REST
 // adapter's package comment); schemes are added here, not in a redesign, if
-// that decision is ever reversed.
+// that decision is ever reversed. Every skill declares its Agentic Standard
+// v2 authority level as an authority:L<n> tag (AS-1, ADR 0010): both are L1,
+// pure reads of this context's own projections.
 func Card(cfg Config) *a2a.AgentCard {
 	return &a2a.AgentCard{
 		Name:        "product-discovery",
@@ -81,7 +83,7 @@ func Card(cfg Config) *a2a.AgentCard {
 				ID:          skillSearchProducts,
 				Name:        "Search the product catalogue",
 				Description: "Find purchasable products. Arguments (all optional): q (free text, at most 200 characters; a product-type query also returns categorySuggestions), categoryId (restrict to that category subtree), inStock (true / false), priceMin and priceMax (effective price in minor units, not negative), sort (relevance | price-asc | price-desc | title), limit (1 to 500, default 100) and after (the next cursor of a previous answer). Each hit carries catalogItemId, title, effectivePrice, primaryMedia, categoryPath, inStock and purchasable; the answer also carries the facets and a next cursor (null on the last page). A bad value is answered as a 422 validation-failed problem. Persists nothing.",
-				Tags:        []string{"product", "search", "catalogue", "read"},
+				Tags:        []string{"product", "search", "catalogue", "read", "authority:L1"},
 				InputModes:  []string{modeJSON},
 				Examples: []string{
 					`{"skill":"search_products","arguments":{"q":"kettle","inStock":true,"sort":"price-asc","limit":5}}`,
@@ -92,7 +94,7 @@ func Card(cfg Config) *a2a.AgentCard {
 				ID:          skillGetProduct,
 				Name:        "Read one product page view",
 				Description: "Read the full view of one catalogue item by catalogItemId: title, hazmat and fragile flags, description, bullets, attributes, media, categoryId and categoryPath (once content is published), list and effective price (once priced), inStock and purchasable. An item the item master has not announced yet is invisible: it answers a 404 problem, like an unknown id. Persists nothing.",
-				Tags:        []string{"product", "catalogue", "read"},
+				Tags:        []string{"product", "catalogue", "read", "authority:L1"},
 				InputModes:  []string{modeJSON},
 				Examples: []string{
 					`{"skill":"get_product","arguments":{"catalogItemId":"I-1"}}`,
