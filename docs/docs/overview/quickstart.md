@@ -23,7 +23,7 @@ terminal output. Response bodies below are shown as shapes, not as recorded runs
 | --- | --- |
 | Go (version in `go.mod`) | build and run the binaries |
 | A Postgres you can create a database in (with the `pg_trgm` extension available) | the read model; there is no in-memory mode |
-| A Kafka broker | the three consumers, the dead letters and `/readyz`; in the fleet there is exactly **one** broker, reachable from the host at `localhost:9092` when the kind cluster from `warehouse-infra` is up. The old docker-compose Kafka is retired |
+| A Kafka broker | the three consumers, the dead letters and `/readyz`; in the fleet there is exactly **one** broker, reachable from the host at `localhost:9092` when the k3s cluster from `warehouse-infra` is up. The old docker-compose Kafka is retired |
 | Docker | only for `make integration` (testcontainers boots its own Postgres and Kafka) and for a throwaway local Postgres |
 | `kcat` (optional) | to publish sample events by hand |
 | `lefthook` (optional) | git hooks: pre-commit `fmt-check` + `vet` + `lint`, pre-push `make check` |
