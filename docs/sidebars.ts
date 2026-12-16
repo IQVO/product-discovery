@@ -122,6 +122,11 @@ const sidebars: SidebarsConfig = {
           label: '0008 Adopt the fleet REST API guideline',
           href: '/docs/adr/0008-adopt-the-fleet-rest-api-guideline',
         },
+        {
+          type: 'link',
+          label: '0011 The consumers wait for their topics before joining',
+          href: '/docs/adr/0011-the-consumers-wait-for-their-topics-before-joining',
+        },
       ],
     },
   ],
