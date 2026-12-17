@@ -52,7 +52,7 @@ Failure behaviour (details in the [Runbook](/docs/operations/runbook#kafka-topic
 | Situation | Behaviour |
 | --- | --- |
 | Producer is down or silent | Nothing arrives; the read model keeps serving what it has. The data ages, there is no staleness marker and no alert on a silent topic. Readiness does not depend on topics or lag |
-| Topic does not exist yet | `/readyz` stays 200 (readiness asks the broker for metadata and names no topic). The kafka-go reader keeps retrying inside the consumer; this service sets no reader logger, so nothing is written to the log for it |
+| Topic does not exist yet | `/readyz` stays 200 (readiness asks the broker for metadata and names no topic). Each consumer waits for its own topic to exist (polling the broker metadata, INFO `consumed topics do not exist yet; the consumer group has not joined`, no upper bound, never creating the topic) and only then joins its group, so no restart is needed once the producer's first event creates the topic ([ADR 0011](/docs/adr/0011-the-consumers-wait-for-their-topics-before-joining)) |
 | Message is not a CloudEvent | WARN, skipped and committed; counted in `discovery.kafka.poison_messages` (`skipped`, `invalid-envelope`) |
 | Unknown `type` | Skipped and committed with no log line; counted in `discovery.kafka.poison_messages` (`skipped`, `unknown-type`) |
 | Known type, undecodable or unusable `data` | Dead-lettered at once to `<topic>.dlq`; counted in `discovery.kafka.poison_messages` (`dead-lettered`, `unappliable-payload`) |

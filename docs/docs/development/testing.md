@@ -20,7 +20,7 @@ this page is a captured run.
 | Unit and httptest, adapters and binaries | `inbound/http` 19, `inbound/kafka` 32, `inbound/a2a` 20, `inbound/mcp` 21, `inbound/requestlog` 4, `kafka/cloudevents` 6, `outbound/kafka` 4, `outbound/memory` 1 (the repository contract), `outbound/sources` 7, `outbound/telemetry` 11, `bootretry` 6, `cmd/api` 16, `cmd/a2a` 14, `cmd/mcp` 15, `cmd/rebuild` 6 | `make test` |
 | Coverage gate | 90 % over `./internal/domain/...,./internal/application/...` (`COVERAGE_THRESHOLD`) | `make coverage` |
 | BDD (godog / Gherkin) | 8 feature files, **111 scenario definitions** (**179 executed** with the `Examples` rows expanded); strict mode | `make bdd` |
-| Integration (testcontainers) | 8 tests behind `//go:build integration` in 9 files: `cmd/api` 3, `cmd/a2a` 1, `cmd/mcp` 1, `cmd/rebuild` 1, `outbound/postgres` 2 (plus one `TestMain` in each package that boots the shared container) | `make integration` |
+| Integration (testcontainers) | 9 tests behind `//go:build integration` in 10 files: `cmd/api` 3, `cmd/a2a` 1, `cmd/mcp` 1, `cmd/rebuild` 1, `inbound/kafka` 1, `outbound/postgres` 2 (plus one `TestMain` in each package that boots the shared container) | `make integration` |
 | Contract | The repository contract suite (`internal/adapters/outbound/repocontract`) runs against the in-memory store and against real Postgres; Spectral lints both specs; no consumer-driven or schemathesis contract tests | `make test`, `make integration`, CI `api-lint` |
 | Architecture fitness | 44 top-level test functions in `internal/architecture` (17 files); two skip here on purpose, see below | `make arch-test` |
 | Mutation (gremlins) | efficacy 99, mutant coverage 99 (`.gremlins.yaml`); the file records a 100 % / 100 % measurement over every package of `internal/domain` | `make mutation`, `make mutation-full` |
@@ -114,6 +114,7 @@ Every file carries `//go:build integration` and boots its own containers (`inter
 | `TestRealWiringPoisonMessageGoesToTheDeadLetterTopic` | `cmd/api` | a message that can never be applied lands on `<topic>.dlq` and the consumer moves on |
 | `TestRealWiringReadyzTurns503WhenKafkaStops` | `cmd/api` | `/readyz` follows the Kafka broker |
 | `TestRealWiringAgentReadsPostgresOverTheWire` | `cmd/a2a` | the agent boots on real Postgres and answers both skills |
+| `TestConsumersPickUpTopicCreatedAfterStart` | `inbound/kafka` | each of the three consumers started BEFORE its topic exists (broker with auto-creation off, group coordinator bootstrapped) picks the topic up once it appears ([ADR 0011](/docs/adr/0011-the-consumers-wait-for-their-topics-before-joining)) |
 | `TestRebuildSeedsARealDatabaseAndIsRepeatable` | `cmd/rebuild` | the rebuild fills the projections from stub snapshot servers, and a second run is harmless |
 | `TestPostgresHonoursTheRepositoryContract` | `outbound/postgres` | the shared repository contract (`repocontract.Run`) passes on Postgres exactly as on the in-memory store |
 | `TestMigrationsGoUpDownUp` | `outbound/postgres` | the migration applies, reverts and applies again |
