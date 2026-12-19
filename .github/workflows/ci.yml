@@ -214,6 +214,10 @@ jobs:
         run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
       - name: Mutation testing (every domain package)
         run: |
+          # Cap virtual memory so a mutant that loops without bound (CONDITIONALS_NEGATION at
+          # categoryview.go:137, the root-ward walk in Names, appends forever) dies with "out of memory"
+          # and counts as KILLED, instead of exhausting the runner VM (the job was then cancelled).
+          ulimit -v 4000000
           for pkg in ./internal/domain/*/; do
             echo "== gremlins unleash ${pkg%/}"
             gremlins unleash "${pkg%/}" || exit 1
@@ -234,7 +238,10 @@ jobs:
       - name: Install gremlins
         run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
       - name: Mutation testing (domain layer)
-        run: gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30
+        run: |
+          # Same memory cap as mutation-fast (a runaway mutant must not exhaust the VM).
+          ulimit -v 4000000
+          gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30
       - name: Open or refresh the harness:red issue on a scheduled failure
         if: failure() && github.event_name == 'schedule'
         env:
@@ -274,7 +281,7 @@ jobs:
         run: |
           go test ./internal/domain/... -coverprofile=/tmp/cov.out -covermode=atomic
           go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
-          gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30 > /tmp/gremlins.log 2>&1 || true
+          (ulimit -v 4000000; gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30 > /tmp/gremlins.log 2>&1) || true
           echo "### coverage-quality" >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/coverage-quality.py /tmp/cov.out /tmp/gremlins.log | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Open or refresh the harness:red issue on a scheduled failure
