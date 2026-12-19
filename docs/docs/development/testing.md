@@ -135,6 +135,17 @@ CI runs the fast loop on every push and pull request (`mutation-fast`, blocking)
 `./internal/domain` run on the weekly schedule and on manual dispatch (`mutation`); a failing scheduled run
 opens or refreshes a `harness:red` issue (`scripts/harness/red_issue.py`).
 
+## Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and lists its property tests, following
+the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests
+(`TestProductViewFollowsItsModelProp`, `TestCategoryViewFollowsItsModelProp`, `TestProjectionFollowsItsModelProp`) each
+run random event sequences against an independent model and check the resulting views and invariants, with a
+`...ModelPropCoverage` twin that fails when an action never ran. `make prop` runs every property test at 1000 checks
+per property (only the packages that import rapid). These tests are what `make mutation` and the `mutation-fast` job
+(one gremlins run per `./internal/domain/*/` package, `MUTATION_FAST_PKG`) measure; `MUTATION.md` records the
+per-package numbers.
+
 ## Architecture fitness tests
 
 `internal/architecture` holds the dependency-direction rules (`TestHexagonalArchitecture`: domain depends on

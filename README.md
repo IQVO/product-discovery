@@ -311,7 +311,7 @@ make coverage                              # domain+application coverage, CI gat
 go test -tags=integration ./...            # testcontainers Postgres/Kafka (Docker only)
 go test ./internal/bdd/ -run TestFeatures -v   # godog/BDD (features/*.feature) over the real HTTP router
 go test ./internal/architecture/... -v     # architecture fitness tests (arch-go)
-gremlins unleash ./internal/domain         # mutation, thresholds in .gremlins.yaml
+gremlins unleash ./internal/domain/<pkg>   # mutation of one package (make mutation loops them), thresholds in .gremlins.yaml
 ```
 
 CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`,
