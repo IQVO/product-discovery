@@ -88,6 +88,7 @@ func (m *propItemM) withdraw(version int64) {
 
 // propProjection is the harness: the real consumers and queries over the in-memory store, and the model beside them.
 type propProjection struct {
+	cov     *modelCoverage
 	t       *rapid.T
 	env     *env
 	items   map[string]*propItemM
@@ -97,8 +98,8 @@ type propProjection struct {
 	last    usecases.Meta
 }
 
-func newPropProjection(t *rapid.T) *propProjection {
-	h := &propProjection{t: t, env: newEnv(), items: map[string]*propItemM{}, owner: map[string]string{}}
+func newPropProjection(t *rapid.T, cov *modelCoverage) *propProjection {
+	h := &propProjection{cov: cov, t: t, env: newEnv(), items: map[string]*propItemM{}, owner: map[string]string{}}
 	for _, id := range propItems {
 		h.items[id] = &propItemM{listings: map[string]*propListingM{}}
 	}
@@ -134,11 +135,13 @@ func (h *propProjection) settle(what string, err error, invalid bool) bool {
 		if !errors.Is(err, shared.ErrInvalidFact) {
 			h.t.Fatalf("%s: err = %v, want ErrInvalidFact", what, err)
 		}
+		h.cov.hit("refused:" + what)
 		return false
 	}
 	if err != nil {
 		h.t.Fatalf("%s: unexpected error %v", what, err)
 	}
+	h.cov.hit("ok:" + what)
 	h.sent = append(h.sent, h.last)
 	return true
 }
@@ -262,16 +265,23 @@ func (h *propProjection) treePublished(t *rapid.T) {
 	}
 }
 
-// replay redelivers an event id already consumed, carrying another fact: the inbox must swallow it whatever it says.
+// replay redelivers an event id already consumed (a consumer's idempotency key is the CloudEvents id), carrying
+// another fact: the inbox must swallow it whatever it says. The answer is the first delivery's (nil: acknowledged), no
+// inbox or projection row is added, and the check action then proves that no row changed.
 func (h *propProjection) replay(t *rapid.T) {
 	if len(h.sent) == 0 {
 		return
 	}
 	m := rapid.SampledFrom(h.sent).Draw(t, "replayed")
 	id := rapid.SampledFrom(propItems).Draw(t, "target")
+	before := h.env.store.Counts()
 	if err := h.env.consumer.ApplyCatalogItemDiscontinued(bg(), m, usecases.CatalogItemDiscontinued{CatalogItemID: id}); err != nil {
 		t.Fatalf("replayed event %s: %v", m.EventID, err)
 	}
+	if after := h.env.store.Counts(); after != before {
+		t.Fatalf("replayed event %s stored something: %+v -> %+v", m.EventID, before, after)
+	}
+	h.cov.hit("ok:replay")
 }
 
 // poison feeds facts that can never be folded: each is refused as ErrInvalidFact and the store is exactly as before.
@@ -293,6 +303,7 @@ func (h *propProjection) poison(t *rapid.T) {
 	if after := h.env.store.Counts(); after != before {
 		t.Fatalf("poison facts left rows behind: %+v -> %+v", before, after)
 	}
+	h.cov.hit("refused:poison")
 }
 
 // check compares every read of the projection with the model.
@@ -488,9 +499,70 @@ func (h *propProjection) expectIDs(what string, got, want []string) {
 // newer asOf / revision / price version / tree version win, a withdrawal or retire is recorded even over an older
 // replay, a stub row stays invisible, and a refused fact stores nothing.
 func TestProjectionFollowsItsModelProp(t *testing.T) {
+	runProjectionModel(t, nil)
+}
+
+// states names the model states the coverage twin must see at least once.
+func (h *propProjection) states() []string {
+	var s []string
+	if h.treeVer > 0 {
+		s = append(s, "state:tree-published")
+	}
+	for _, m := range h.items {
+		switch {
+		case m.purchasable():
+			s = append(s, "state:purchasable")
+		case m.searchable():
+			s = append(s, "state:searchable-unpurchasable")
+		case m.discontinued && m.visible():
+			s = append(s, "state:discontinued")
+		case !m.visible():
+			s = append(s, "state:stub")
+		}
+		s = append(s, h.sourceStates(m)...)
+	}
+	return s
+}
+
+func (h *propProjection) sourceStates(m *propItemM) []string {
+	var s []string
+	if m.price == "WITHDRAWN" {
+		s = append(s, "state:price-withdrawn")
+	}
+	if m.content == "RETIRED" {
+		s = append(s, "state:content-retired")
+	}
+	for _, l := range m.listings {
+		if !l.live {
+			s = append(s, "state:listing-suppressed")
+		}
+	}
+	return s
+}
+
+// TestProjectionModelPropCoverage: at rapid's default depth every consumed fact is accepted and (where the contract
+// has a refusal) refused, an event id is replayed, poison arrives, and the model reaches a purchasable item, a
+// searchable but unpurchasable one, a discontinued one, a stub, a withdrawn price, retired content, a suppressed listing
+// and a published tree. Three rapid.Check runs feed one counter (the deep states need several facts on one item).
+func TestProjectionModelPropCoverage(t *testing.T) {
+	cov := newModelCoverage()
+	for range 3 {
+		runProjectionModel(t, cov)
+	}
+	tags := []string{"ok:replay", "refused:poison"}
+	for _, f := range []string{"ItemCreated", "Availability", "ContentPublished", "PriceChanged", "PriceWithdrawn", "TreePublished"} {
+		tags = append(tags, "ok:"+f, "refused:"+f)
+	}
+	tags = append(tags, "ok:ItemDiscontinued", "ok:ListingCreated", "ok:ListingState", "ok:ContentRetired",
+		"state:tree-published", "state:purchasable", "state:searchable-unpurchasable", "state:discontinued", "state:stub",
+		"state:price-withdrawn", "state:content-retired", "state:listing-suppressed")
+	cov.require(t, tags...)
+}
+
+func runProjectionModel(t *testing.T, cov *modelCoverage) {
 	rapid.Check(t, func(t *rapid.T) {
-		h := newPropProjection(t)
-		t.Repeat(map[string]func(*rapid.T){
+		h := newPropProjection(t, cov)
+		cov.repeat(t, map[string]func(*rapid.T){
 			"itemCreated":      h.itemCreated,
 			"itemDiscontinued": h.itemDiscontinued,
 			"listingCreated":   h.listingCreated,
@@ -503,7 +575,6 @@ func TestProjectionFollowsItsModelProp(t *testing.T) {
 			"treePublished":    h.treePublished,
 			"replay":           h.replay,
 			"poison":           h.poison,
-			"":                 h.check,
-		})
+		}, h.check, h.states)
 	})
 }

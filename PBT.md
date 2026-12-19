@@ -50,6 +50,32 @@
 | `TestNewRefusesEveryBrokenTreeProp` | `internal/domain/categoryview` | TestNewRefusesEveryBrokenTreeProp: a bad version, a bad or duplicate id, an empty name, an unknown parent or a parent cycle (including a self parent) is an ErrInvalidFact, never a half-built view. |
 | `TestReplaceIsGuardedByTheVersionProp` | `internal/domain/categoryview` | TestReplaceIsGuardedByTheVersionProp: a publication replaces the tree iff its version is strictly newer; an older or equal one is acknowledged without touching the view (even when its categories would be invalid), and a version be |
 | `TestSuggestionsAreMatchesShallowestFirstProp` | `internal/domain/categoryview` | TestSuggestionsAreMatchesShallowestFirstProp: suggestions are matching categories only, at most limit of them (all when limit is not positive), ordered by depth. |
+| `TestProductViewFollowsItsModelProp` (+ `...ModelPropCoverage`) | `internal/domain/productview` | Model-based (wave 2): any sequence of the ten folds (valid, stale, replayed and invalid facts) gives exactly the row, outcome and reads an independent model of the ADR 0003 guards predicts; a refusal is ErrInvalidFact and changes neither the row nor its receiver; every row survives Restore(Snapshot(v)). |
+| `TestCategoryViewFollowsItsModelProp` (+ `...ModelPropCoverage`) | `internal/domain/categoryview` | Model-based (wave 2): any sequence of tree publications (newer, equal, older, invalid versions; valid and broken trees) leaves every read (version, ordered categories, Get, Names, Subtree, Counted) equal to the last accepted publication; Replace never alters the view it was given. |
+| `TestProjectionModelPropCoverage` | `internal/application/usecases` | Generator coverage of `TestProjectionFollowsItsModelProp` (three rapid runs pooled): every fact accepted and refused, replay, poison, and every deep state reached. |
+
+## Model-based coverage
+
+Classes follow the fleet standard (`STANDARD.md` section 1): A stateful aggregate/entity with commands, B pure policy
+or value object, C read model/projection, D untrusted-input decoder, E nothing to test. product-discovery owns no
+aggregate (ADR 0002); its stateful types are projection rows that facts are folded into, guarded per source, so the two
+row types are treated as class A (their folds are the commands) as well as C.
+
+| Package | Class | Test(s) | Notes |
+|---|---|---|---|
+| `internal/domain/productview` | A + C | `TestProductViewFollowsItsModelProp` + `TestProductViewModelPropCoverage` (new); wave-1 `TestFoldsKeepTheRowInsideItsContractProp` and the three `...ConvergeInAnyOrderProp` replay properties kept | Ten commands (ItemCreated, ItemDiscontinued, ListingCreated, Availability, ListingState, ListingSnapshot, ContentPublished, ContentRetired, PriceChanged, PriceWithdrawn) plus an `advance` command that runs the next legal happy-path fact towards a purchasable row (same postconditions) and a gated discontinue (absorbing state). Illegal facts for every fold with a refusal: errors.Is ErrInvalidFact, outcome Stale, row and receiver unchanged. Invariant: row == model, IsStub/InStock/Searchable/HasPrice/Purchasable == model, `Restore(Snapshot(v)) == v`. Coverage: ok/stale/refused per command, every item/content/price state, discontinued stub, purchasable, suppressed and state-unknown listing. |
+| `internal/domain/categoryview` | A + C | `TestCategoryViewFollowsItsModelProp` + `TestCategoryViewModelPropCoverage` (new); wave-1 tree properties kept | One command (Replace) drawn newer/equal/older/below 1, with valid or broken trees (bad id, empty name, unknown parent, duplicate id, self parent, two-node cycle). Every read compared with a plain-scan model; Replace must not alter its argument; replaying the current version is a no-op. |
+| `internal/domain/search` | B + D | wave 1: query/cursor/bands/trigram/facets properties, `FuzzNewQuery`, `FuzzDecodeCursor` | Pure; no state. Covered well by wave 1; nothing added. |
+| `internal/domain/shared` | B + D | wave 1: `TestValidIDMatchesItsDocumentedGrammarProp`, `FuzzValidID` | Pure; nothing added. |
+| `internal/application/usecases` (Consumer + Queries) | service model | `TestProjectionFollowsItsModelProp` (wave 1, upgraded) + `TestProjectionModelPropCoverage` (new) | The three consumers over the in-memory store. Upgrade: a replayed CloudEvents id (the consumers' idempotency key) must return nil and add no inbox or projection row (the invariant then proves no row changed); coverage twin added. product-discovery publishes no CloudEvents (rule 3: dead letters only, in the Kafka adapter), so there is no published type/subject/count to model; poison facts must store nothing. |
+
+All model tests use a harness struct with one method per action and `t.Repeat` (gocognit); the coverage twins run at
+rapid's default 100 checks (as gremlins runs them) and were checked with `-count=300`/`-count=600` (0 misses). Each new
+property was checked against hand mutations (`go test -overlay`, ten mutants, all killed and shrunk): a late
+ListingCreated leaving the state unknown, availability moving a known listing's node, the refused-snapshot bug below,
+a withdrawal keeping its amounts, a revision-less retire rewinding the revision, a late create reviving a discontinued
+stub, an equal tree version replacing the tree, duplicate category ids accepted, a refused publication emptying the
+view, and the inbox claim no longer deduping a replayed event id.
 
 ## Not covered, and why
 
@@ -62,6 +88,7 @@
 ## Findings
 
 - a2a `decodeStrict` used `dec.More()` to reject trailing data; it is false before a closing bracket, so `{}}` and `{}]` were accepted as a skill request. Fixed (the second token must be EOF) in its own commit; `FuzzDecodeStrictAcceptsOnlyOneJSONValue` pins it. (product-discovery has no REST body decoder: the REST surface is read-only.)
+- Wave 2: `productview.ApplyListingSnapshot` returned the half-folded row (the listing added, or its state set, by the state step) together with `ErrInvalidFact` when the availability step refused a fed snapshot with a negative quantity. Not visible: the rebuild rolls the unit of work back on that error, so nothing was stored. Fixed in its own commit (the refusal returns the receiver unchanged, as every other fold does); found by `TestProductViewFollowsItsModelProp`, shrunk case pinned in `TestRefusedSnapshotLeavesTheRowUnchanged`.
 
 ## Observations (behaviour kept as is; not changed by this PR)
 
