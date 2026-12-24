@@ -19,3 +19,5 @@ sidebar_position: 0
 | [0007](./0007-a2a-inbound-adapter.md) | A2A inbound adapter | Accepted (2026-10-30) |
 | [0008](./0008-adopt-the-fleet-rest-api-guideline.md) | Adopt the fleet REST API guideline | Accepted (2026-11-01) |
 | [0009](./0009-read-only-mcp-server.md) | A read-only MCP server | Accepted (2026-11-14) |
+| [0010](./0010-agent-authority-levels.md) | Agent authority levels on every MCP tool and A2A skill (AS-1) | Accepted (2026-12-06) |
+| [0011](./0011-the-consumers-wait-for-their-topics-before-joining.md) | The consumers wait for their topics to exist before joining their groups (topic metadata poll per consumer, no upper bound, clean cancel; `/readyz` unchanged) | Accepted (2026-12-15); additive; leaves the readiness rule unchanged |

@@ -52,7 +52,7 @@ Failure behaviour (details in the [Runbook](/docs/operations/runbook#kafka-topic
 | Situation | Behaviour |
 | --- | --- |
 | Producer is down or silent | Nothing arrives; the read model keeps serving what it has. The data ages, there is no staleness marker and no alert on a silent topic. Readiness does not depend on topics or lag |
-| Topic does not exist yet | `/readyz` stays 200 (readiness asks the broker for metadata and names no topic). The kafka-go reader keeps retrying inside the consumer; this service sets no reader logger, so nothing is written to the log for it |
+| Topic does not exist yet | `/readyz` stays 200 (readiness asks the broker for metadata and names no topic). Each consumer waits for its own topic to exist (polling the broker metadata, INFO `consumed topics do not exist yet; the consumer group has not joined`, no upper bound, never creating the topic) and only then joins its group, so no restart is needed once the producer's first event creates the topic ([ADR 0011](/docs/adr/0011-the-consumers-wait-for-their-topics-before-joining)) |
 | Message is not a CloudEvent | WARN, skipped and committed; counted in `discovery.kafka.poison_messages` (`skipped`, `invalid-envelope`) |
 | Unknown `type` | Skipped and committed with no log line; counted in `discovery.kafka.poison_messages` (`skipped`, `unknown-type`) |
 | Known type, undecodable or unusable `data` | Dead-lettered at once to `<topic>.dlq`; counted in `discovery.kafka.poison_messages` (`dead-lettered`, `unappliable-payload`) |
@@ -98,7 +98,8 @@ unaffected.
 ## Downstream: agents (A2A)
 
 `cmd/a2a` serves the read-only Agent2Agent agent for delegating agents: JSON-RPC 2.0 over HTTP on `/` and
-`/a2a`, the Agent Card at `/.well-known/agent-card.json`, two skills (`search_products`, `get_product`).
+`/a2a`, the Agent Card at `/.well-known/agent-card.json`, two skills (`search_products`, `get_product`), both tagged `authority:L1`
+([ADR 0010](/docs/adr/0010-agent-authority-levels)).
 Through the edge the agent is under `/api/a2a/product-discovery` (rewritten to `/`) when `a2a.route.enabled`
 is set; `warehouse-infra` enables it. A2A is a delegation channel, not a data-sync channel: facts between
 contexts still travel as CloudEvents on Kafka ([ADR 0007](/docs/adr/0007-a2a-inbound-adapter)). The agent makes
@@ -110,7 +111,6 @@ Stated so nobody looks for them:
 
 - **No published events**: no outbox, no relay, no `retailnetwork.product-discovery.events` topic, no analytics
   topic. Nothing in the fleet can subscribe to this context.
-- **No MCP server** (`cmd/mcp` does not exist).
 - **No call to the warehouse-systems fleet**: the context never consumes a `warehouse.*` topic and never calls
   a WMS or WES service.
 - **No call to `shopping-cart`, `checkout` or `customer-payments`**, and none from them: the cart keeps its own

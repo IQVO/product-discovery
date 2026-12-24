@@ -1,0 +1,64 @@
+{
+  "supportedInterfaces": [
+    {
+      "url": "http://product-discovery-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "pushNotifications": false,
+    "streaming": false
+  },
+  "defaultInputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "description": "Product Discovery agent for the digital storefront: the read-only source of truth for what a shopper can find and see. It searches the product catalogue projection (title, category and attribute full-text with a typo fallback, category / price / in-stock filters, facets and category suggestions) and reads one product page view (content, category path, list and effective price, stock and purchasability). It never changes the catalogue, the prices or the offers, and it does not place orders or reserve stock.",
+  "name": "product-discovery",
+  "provider": {
+    "organization": "IQVO",
+    "url": "https://github.com/IQVO/product-discovery"
+  },
+  "skills": [
+    {
+      "description": "Find purchasable products. Arguments (all optional): q (free text, at most 200 characters; a product-type query also returns categorySuggestions), categoryId (restrict to that category subtree), inStock (true / false), priceMin and priceMax (effective price in minor units, not negative), sort (relevance | price-asc | price-desc | title), limit (1 to 500, default 100) and after (the next cursor of a previous answer). Each hit carries catalogItemId, title, effectivePrice, primaryMedia, categoryPath, inStock and purchasable; the answer also carries the facets and a next cursor (null on the last page). A bad value is answered as a 422 validation-failed problem. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"search_products\",\"arguments\":{\"q\":\"kettle\",\"inStock\":true,\"sort\":\"price-asc\",\"limit\":5}}",
+        "{\"skill\":\"search_products\",\"arguments\":{\"categoryId\":\"kettles\",\"priceMax\":10000}}"
+      ],
+      "id": "search_products",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Search the product catalogue",
+      "tags": [
+        "product",
+        "search",
+        "catalogue",
+        "read"
+      ]
+    },
+    {
+      "description": "Read the full view of one catalogue item by catalogItemId: title, hazmat and fragile flags, description, bullets, attributes, media, categoryId and categoryPath (once content is published), list and effective price (once priced), inStock and purchasable. An item the item master has not announced yet is invisible: it answers a 404 problem, like an unknown id. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"get_product\",\"arguments\":{\"catalogItemId\":\"I-1\"}}"
+      ],
+      "id": "get_product",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Read one product page view",
+      "tags": [
+        "product",
+        "catalogue",
+        "read"
+      ]
+    }
+  ],
+  "version": "e9ec34a-arm64"
+}

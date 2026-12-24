@@ -1,0 +1,51 @@
+# product-discovery 0.1.5 (v0.1.5, e9ec34a) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/system-assets/v1
+application: application.yaml
+release:
+  version: 0.1.5
+  tag: v0.1.5
+  commit: e9ec34abf0c645f09749056be7b15416ccc485c8
+  chart: oci://ghcr.io/iqvo/product-discovery:0.1.5
+  images:
+  - ghcr.io/iqvo/warehouse-infra/product-discovery:e9ec34a-arm64
+  drift:
+  - MCP initialize serverInfo product-discovery-mcp@'1.0.0' != release 0.1.5 (MC-5)
+  - served A2A Agent Card version 'e9ec34a-arm64' != release 0.1.5 (SERVICE_VERSION is rendered from the
+    image tag)
+  - cluster runs chart 'product-discovery-0.1.0', not the released chart product-discovery-0.1.5
+assets:
+- id: product-discovery/openapi
+  kind: openapi
+  path: openapi/openapi.yaml
+  spec:
+    name: openapi
+    version: 3.0.3
+  version: 1.0.0
+  exposure: kong
+- id: product-discovery/asyncapi
+  kind: asyncapi
+  path: asyncapi/asyncapi.yaml
+  spec:
+    name: asyncapi
+    version: 3.0.0
+  version: 1.0.0
+  exposure: kafka
+- id: product-discovery/mcp
+  kind: mcp
+  documents:
+    serverCard: mcp/server-card.json
+    primitives: mcp/primitives.json
+  spec:
+    name: mcp
+    version: '2026-07-28'
+    serverCard: sep-2127
+  version: 0.1.5
+  exposure: agent-router
+- id: product-discovery/a2a
+  kind: a2a
+  path: a2a/agent-card.json
+  spec:
+    name: a2a
+    version: 1.0.0
+  version: 0.1.5
+  exposure: agent-router

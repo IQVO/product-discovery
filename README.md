@@ -115,7 +115,7 @@ Real PostgreSQL and Kafka only (`DATABASE_URL`, `KAFKA_BROKERS` and the three
 `*_CONSUMER_GROUP` variables are mandatory; a boot error names the missing
 variable). Migrations run automatically at boot. There is no compose file in
 this repo — point the variables at any Postgres/Kafka (the fleet's
-`warehouse-infra` kind cluster or the integration tests' testcontainers both
+`warehouse-infra` k3s cluster or the integration tests' testcontainers both
 work).
 
 ```sh
@@ -253,6 +253,7 @@ Kafka.
 | Listen address | `A2A_ADDR` (default `:8093`) |
 | Advertised URL | `A2A_AGENT_URL` (required, absolute http(s) URL) |
 | Skills | `search_products` (`q`, `categoryId`, `inStock`, `priceMin`, `priceMax`, `sort`, `limit`, `after`), `get_product` (`catalogItemId`) |
+| Authority | every skill is tagged `authority:L1` (Agentic Standard v2 AS-1, [ADR 0010](docs/adr/0010-agent-authority-levels.md)) |
 
 A request is a message part
 `{"skill":"get_product","arguments":{"catalogItemId":"I-1"}}`; the reply
@@ -310,7 +311,7 @@ make coverage                              # domain+application coverage, CI gat
 go test -tags=integration ./...            # testcontainers Postgres/Kafka (Docker only)
 go test ./internal/bdd/ -run TestFeatures -v   # godog/BDD (features/*.feature) over the real HTTP router
 go test ./internal/architecture/... -v     # architecture fitness tests (arch-go)
-gremlins unleash ./internal/domain         # mutation, thresholds in .gremlins.yaml
+gremlins unleash ./internal/domain/<pkg>   # mutation of one package (make mutation loops them), thresholds in .gremlins.yaml
 ```
 
 CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`,
@@ -325,11 +326,11 @@ publish) run only on pushes to `main`, after every other job is green.
 
 ## Architecture Decision Records
 
-[`docs/adr/`](docs/adr/) — [index](docs/adr/index.md); 9 ADRs (0001 bounded
+[`docs/adr/`](docs/adr/) — [index](docs/adr/index.md); 10 ADRs (0001 bounded
 context, 0002 assumptions, 0003 consumed contracts and rebuild, 0004
 CloudEvents envelope and type catalogue, 0005 fleet observability standard,
 0006 rebuild as default-off Helm job, 0007 A2A inbound adapter, 0008 fleet REST API guideline,
-0009 read-only MCP server).
+0009 read-only MCP server, 0010 agent authority levels).
 
 ## License
 

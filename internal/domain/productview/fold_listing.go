@@ -115,6 +115,7 @@ func (v View) ApplyListingSnapshot(f ListingSnapshot) (View, Outcome, error) {
 	if !shared.ValidID(f.ListingID) || !shared.ValidID(f.NodeID) {
 		return v, Stale, invalid("listing %q at node %q", f.ListingID, f.NodeID)
 	}
+	orig := v // a refused snapshot returns the row as it was, not half folded
 	applied := false
 	if i := v.listingIndex(f.ListingID); i < 0 || !v.Listings[i].StateKnown {
 		state := ListingLive
@@ -128,7 +129,7 @@ func (v View) ApplyListingSnapshot(f ListingSnapshot) (View, Outcome, error) {
 	if !f.AsOf.IsZero() {
 		next, out, err := v.ApplyAvailability(AvailabilityChanged{ListingID: f.ListingID, NodeID: f.NodeID, AvailableQty: f.AvailableQty, AsOf: f.AsOf})
 		if err != nil {
-			return v, Stale, err
+			return orig, Stale, err
 		}
 		v, applied = next, applied || out == Applied
 	}

@@ -22,7 +22,8 @@ Source: `internal/adapters/inbound/mcp/`, `cmd/mcp/`. The registry is pinned by 
 
 Every tool declares `_meta` `com.warehouse/authority` = `L1` (Agentic Standard v2: a pure read of this
 context's own projections) and the annotations `readOnlyHint`, `idempotentHint` and `openWorldHint=false`.
-No tool of a higher level exists, and no tool name carries a write verb.
+No tool of a higher level exists, and no tool name carries a write verb. The A2A skills of the same names carry
+the matching `authority:L1` skill tag ([ADR 0010](/docs/adr/0010-agent-authority-levels)).
 
 ## Tools
 

@@ -52,3 +52,19 @@ func TestSnapshotListingWithoutAFeedAndBadFacts(t *testing.T) {
 		}
 	}
 }
+
+// TestRefusedSnapshotLeavesTheRowUnchanged pins the shrunk counterexample of TestProductViewFollowsItsModelProp
+// (rapid seed 15518442813271775370): a fed snapshot of an unknown listing with a negative quantity is refused, and the
+// refusal must not return the listing the state step had already added.
+func TestRefusedSnapshotLeavesTheRowUnchanged(t *testing.T) {
+	before := stub(t)
+	got, out, err := before.ApplyListingSnapshot(productview.ListingSnapshot{ListingID: "l1", NodeID: "n1", AvailableQty: -1, AsOf: t0})
+	if !errors.Is(err, shared.ErrInvalidFact) || out != productview.Stale || len(got.Listings) != 0 {
+		t.Fatalf("refused snapshot = %+v, %v, %v; want the row unchanged", got.Listings, out, err)
+	}
+	known := must(t)(before.ApplyAvailability(productview.AvailabilityChanged{ListingID: "l1", NodeID: "n0", AvailableQty: 3, AsOf: t0}))
+	got, _, err = known.ApplyListingSnapshot(productview.ListingSnapshot{ListingID: "l1", NodeID: "n1", Suppressed: true, AvailableQty: -1, AsOf: t0.Add(secs(1))})
+	if !errors.Is(err, shared.ErrInvalidFact) || len(got.Listings) != 1 || got.Listings[0] != known.Listings[0] {
+		t.Fatalf("refused snapshot over a stock-only listing = %+v, %v; want %+v", got.Listings, err, known.Listings)
+	}
+}

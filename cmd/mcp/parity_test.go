@@ -109,6 +109,7 @@ func toolCall(t *testing.T, s *sdk.ClientSession, name string, args map[string]a
 		return nil, b.String()
 	}
 	sc, _ := res.StructuredContent.(map[string]any)
+	sc = plainJSON(sc) // numbers as float64 (go-sdk 1.9)
 	return sc, ""
 }
 
