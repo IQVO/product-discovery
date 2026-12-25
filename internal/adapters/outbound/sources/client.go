@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 // Attempts is how often a read is tried before the rebuild fails; transport
@@ -36,10 +38,14 @@ type Client struct {
 }
 
 func (c Client) httpClient() *http.Client {
+	client := &http.Client{Timeout: 30 * time.Second}
 	if c.HTTP != nil {
-		return c.HTTP
+		injected := *c.HTTP
+		client = &injected
 	}
-	return &http.Client{Timeout: 30 * time.Second}
+	// One client span and the W3C headers per request.
+	client.Transport = otelhttp.NewTransport(client.Transport)
+	return client
 }
 
 // get fetches path with the query and decodes the JSON body into out.
