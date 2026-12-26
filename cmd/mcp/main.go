@@ -43,6 +43,7 @@ import (
 	inboundmcp "github.com/IQVO/product-discovery/internal/adapters/inbound/mcp"
 	"github.com/IQVO/product-discovery/internal/adapters/outbound/postgres"
 	"github.com/IQVO/product-discovery/internal/adapters/outbound/telemetry"
+	"github.com/IQVO/product-discovery/internal/application/errdesc"
 	"github.com/IQVO/product-discovery/internal/application/usecases"
 	"github.com/IQVO/product-discovery/internal/bootretry"
 )
@@ -52,7 +53,7 @@ const shutdownTimeout = 10 * time.Second
 
 func main() {
 	if err := run(context.Background()); err != nil {
-		slog.Error("mcp server exited with error", "error", err)
+		slog.Error("mcp server exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }

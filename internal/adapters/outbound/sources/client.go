@@ -80,23 +80,24 @@ func (c Client) once(ctx context.Context, target string, out any) (retry bool, e
 		return false, err
 	}
 	req.Header.Set("Accept", "application/json")
+	route, _, _ := strings.Cut(target, "?") // errors never carry a query string
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
-		return true, fmt.Errorf("GET %s: %w", target, err)
+		return true, fmt.Errorf("GET %s: %w", route, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 500 {
-		return true, fmt.Errorf("GET %s: %w: %d", target, ErrUnexpectedStatus, resp.StatusCode)
+		return true, fmt.Errorf("GET %s: %w: %d", route, ErrUnexpectedStatus, resp.StatusCode)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("GET %s: %w: %d", target, ErrUnexpectedStatus, resp.StatusCode)
+		return false, fmt.Errorf("GET %s: %w: %d", route, ErrUnexpectedStatus, resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return true, fmt.Errorf("GET %s: read body: %w", target, err)
+		return true, fmt.Errorf("GET %s: read body: %w", route, err)
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return false, fmt.Errorf("GET %s: decode body: %w", target, err)
+		return false, fmt.Errorf("GET %s: decode body: %w", route, err)
 	}
 	return false, nil
 }

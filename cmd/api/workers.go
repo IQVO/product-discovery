@@ -12,6 +12,7 @@ import (
 
 	inboundhttp "github.com/IQVO/product-discovery/internal/adapters/inbound/http"
 	inboundkafka "github.com/IQVO/product-discovery/internal/adapters/inbound/kafka"
+	"github.com/IQVO/product-discovery/internal/application/errdesc"
 	"github.com/IQVO/product-discovery/internal/application/usecases"
 )
 
@@ -60,7 +61,7 @@ func startConsumers(deps usecases.Deps, rt runtimeEnv, logger *slog.Logger) ([]*
 			defer close(w.done)
 			logger.Info("consumer running", "consumer", consumer.Name, "topic", consumer.Topic, "group_id", group, "brokers", rt.brokers)
 			if err := consumer.Run(ctx); !errors.Is(err, context.Canceled) {
-				logger.Error("consumer stopped", "consumer", consumer.Name, "error", err)
+				logger.Error("consumer stopped", "consumer", consumer.Name, "error", errdesc.Safe(err))
 			}
 		}()
 	}
