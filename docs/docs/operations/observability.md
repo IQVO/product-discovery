@@ -8,7 +8,7 @@ sidebar_position: 3
 # Observability
 
 `cmd/api`, `cmd/a2a` and `cmd/mcp` follow the fleet observability standard
-([ADR 0005](/docs/adr/0005-fleet-observability-standard)): JSON logs on stdout that carry `trace_id` and
+([ADR 0005](/docs/adr/0005-fleet-observability-standard), [ADR 0012](/docs/adr/0012-fleet-observability-standard-v2)): JSON logs on stdout that carry `trace_id` and
 `span_id`, an OTLP/gRPC export of traces and metrics, two service counters (searches and poison messages), and the Go runtime metrics.
 `cmd/rebuild` exports the same way once, on exit. This page lists what the code emits; the dashboard and
 alert rules listed at the end are the ones that exist in `warehouse-infra` on `develop`. Nothing here is a
@@ -32,7 +32,7 @@ Source: `internal/adapters/outbound/telemetry/` (`telemetry.go`, `search_metrics
 | Extra resource attributes | `OTEL_RESOURCE_ATTRIBUTES` is honoured by the SDK default resource |
 | Flush | on shutdown with a 5 s deadline; a failed flush is logged as WARN `telemetry flush failed on shutdown` and never changes the exit code |
 
-The chart renders `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` when `otel.enabled` is true (the
+The chart renders `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` and `ENVIRONMENT` when `otel.enabled` is true (the
 default); see [Configuration](/docs/operations/configuration) and the [Runbook](/docs/operations/runbook).
 
 ## Metrics
@@ -41,7 +41,7 @@ default); see [Configuration](/docs/operations/configuration) and the [Runbook](
 | --- | --- | --- | --- | --- | --- |
 | `discovery.searches.served` | Int64 counter | `{search}` | `outcome` = `served`, `empty` or `failed`; `reason` = `validation-failed` or `internal-error` (only when `outcome` is `failed`) | `cmd/api`, `cmd/a2a` and `cmd/mcp`, once per `SearchProducts` call (REST `GET /products`, the `search_products` skill and the `search_products` MCP tool) | `served`: a page with hits, or a continuation page; `empty`: a first page that found nothing even after the trigram retry; `failed`: the search answered an error. A rising `empty` share means shoppers look for products the storefront does not show (check the projection feeds); `failed` with `internal-error` means the search itself is failing; `validation-failed` is a client sending bad queries |
 | `discovery.kafka.poison_messages` | Int64 counter | `{message}` | `consumer` = `offer-availability`, `product-content` or `pricing`; `disposition` = `skipped` or `dead-lettered`; `reason` = `invalid-envelope`, `unknown-type` or `unappliable-payload` | `cmd/api` only (the three Kafka consumers; `cmd/a2a`, `cmd/mcp` and `cmd/rebuild` run no consumer) | Adds 1 for each message a consumer can never apply, so the paths that used to leave only a log line (or nothing) are countable. `skipped` + `invalid-envelope`: the value is not a CloudEvents 1.0 message, committed past (WARN `skipping a message that is not a valid CloudEvent`). `skipped` + `unknown-type`: a `type` this consumer has no handler for, committed past with no log line. `dead-lettered` + `unappliable-payload`: a handled type whose `data` cannot be decoded or folded, sent at once to `<topic>.dlq` without retry (WARN `dead-lettering an event that can never be applied`). `skipped` + `unappliable-payload` is the same payload case when dead-lettering is off, which the production constructor never does. A message that failed transiently and was dead-lettered after its 5 attempts is not counted here. Anything on `skipped` means the message is gone from the projection for good |
-| `http.server.request.duration` | Float64 histogram | `s` | `http.method`, `http.scheme`, `http.route` (the chi pattern, for example `/products/{catalogItemId}`) | `cmd/api` only (otelchi metric middleware) | Request duration; bucket bounds 5 ms to 10 s (0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10) |
+| `http.server.request.duration` | Float64 histogram | `s` | `http.method`, `http.scheme`, `http.route` (the chi pattern, for example `/products/{catalogItemId}`) | `cmd/api`, `cmd/a2a` and `cmd/mcp` (otelchi metric middleware, with `http.server.active_requests`) | Request duration; bucket bounds 5 ms to 10 s (0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10) |
 | Go runtime metrics | various | various | none of its own | `cmd/api`, `cmd/a2a`, `cmd/mcp`, `cmd/rebuild` | The OpenTelemetry contrib `runtime` instrumentation (goroutines, heap, GC). The dashboard reads them as `go_goroutine_count` and `go_memory_used_bytes` (with a fallback to the older `runtime_go_*` names) |
 
 The search counter is defined in `internal/adapters/outbound/telemetry/search_metrics.go` under the meter name
@@ -54,19 +54,18 @@ of the fleet convention do not exist here because the service has no outbox, no 
 is no lag or backlog gauge to export. There is no `/metrics` endpoint and no Prometheus scrape; everything
 leaves over OTLP.
 
-`cmd/a2a` has no HTTP request histogram: its router is a plain `net/http` mux
-(`cmd/a2a/router.go`) with no otelchi and no access log.
-
 ## Traces
 
 | Span | Created by | Kind | Attributes |
 | --- | --- | --- | --- |
-| `<chi route pattern>` (for example `GET /products`) | otelchi in the REST router (`internal/adapters/inbound/http/server.go`) | server | the otelchi HTTP semantic attributes; the span is named after the route pattern, so there is one name per route and not one per catalogue item |
+| `<chi route pattern>` (for example `GET /products`) | otelchi on every router (`internal/adapters/httpobs`); probes excluded | server | the otelchi HTTP semantic attributes; the span is named after the route pattern, so there is one name per route and not one per catalogue item |
 | `<topic> process` (for example `retailnetwork.pricing.events process`) | the Kafka consumer, once per handling attempt (`internal/adapters/inbound/kafka/tracing.go`) | consumer | `messaging.system=kafka`, `messaging.destination.name=<topic>`, `messaging.operation.name=process`. Parented to the trace in the message's `traceparent` header when the producer sent one, otherwise a new trace. A returned error is recorded on the span and sets its status to error |
 | `a2a.skill <skill>` | the A2A adapter (`internal/adapters/inbound/a2a/skills.go`) | internal | `a2a.skill` = `search_products` or `get_product`; the status is set to error when the skill answers a problem. An unknown skill name gets no span (client-chosen text must not become a span name) |
-
-There are no database spans (the Postgres adapter is not instrumented) and no spans for the rebuild's HTTP
-reads.
+| `mcp.tool <name>` | the MCP adapter (`internal/adapters/inbound/mcp/tools.go`) | internal | `mcp.tool.name`; an error sets the status to its slug |
+| `<topic>.dlq publish` | the dead-letter publish (`internal/adapters/inbound/kafka/tracing.go`) | producer | `messaging.*`; child of the failed consume span |
+| `rebuild run` | `cmd/rebuild` | internal | root of the job; parent of its queries and upstream reads |
+| pgx query spans | `otelpgx` on every pool | client | statement text, never bound values; only under a parent span. Pool statistics are exported as `pgxpool.*` metrics |
+| HTTP client spans | `otelhttp` on the rebuild source clients | client | HTTP semantic attributes |
 
 ## Logs
 
@@ -78,7 +77,7 @@ carry a context; plain `slog.Info` lines at boot and shutdown have none). Probe 
 
 | Where | Level | `msg` | Fields |
 | --- | --- | --- | --- |
-| Access log (`cmd/api`) | INFO / WARN (4xx) / ERROR (5xx) | `http request` | `method`, `route` (the pattern, never the raw path, which holds ids), `status`, `duration_ms`, `bytes`, `request_id`, `trace_id`, `span_id` |
+| Access log (`cmd/api`, `cmd/a2a`, `cmd/mcp`) | INFO / WARN (4xx) / ERROR (5xx) | `http request` | `method`, `route` (the pattern, never the raw path, which holds ids), `status`, `duration_ms`, `bytes`, `request_id`, `trace_id`, `span_id` |
 | REST | ERROR | `request failed` (an unmapped error, answered as 500 `internal-error` with a fixed detail) | `error`, `method`, `path` (CR and LF are stripped from `error` and `path` before logging, `logsafe.go`) |
 | A2A | ERROR | `a2a skill failed` | `error` |
 | Boot | INFO | `telemetry configured` | `service_name`, `otlp_endpoint` |

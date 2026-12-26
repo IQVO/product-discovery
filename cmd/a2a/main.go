@@ -38,6 +38,7 @@ import (
 
 	"github.com/IQVO/product-discovery/internal/adapters/outbound/postgres"
 	"github.com/IQVO/product-discovery/internal/adapters/outbound/telemetry"
+	"github.com/IQVO/product-discovery/internal/application/errdesc"
 	"github.com/IQVO/product-discovery/internal/application/usecases"
 	"github.com/IQVO/product-discovery/internal/bootretry"
 )
@@ -47,7 +48,7 @@ const shutdownTimeout = 10 * time.Second
 
 func main() {
 	if err := run(context.Background()); err != nil {
-		slog.Error("service exited with error", "error", err)
+		slog.Error("service exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -87,7 +88,7 @@ func run(ctx context.Context) error {
 
 	srv := &http.Server{
 		Addr:              cfg.addr,
-		Handler:           newAgent(queries, cfg.agentURL, tel.serviceVersion),
+		Handler:           newAgent(queries, cfg.agentURL, tel.serviceVersion, tel.serviceName, logger),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	return serveUntilSignal(ctx, logger, srv)

@@ -87,7 +87,7 @@ internal/
       http/                          chi router, DTOs, RFC 9457 problems, readiness gate
       kafka/                         consumers: CloudEvents decode, dispatch, retry, dead letters, consumer spans
       a2a/                           Agent Card, skill dispatch, strict argument decoding
-      requestlog/                    access-log middleware
+      httpobs/                       shared HTTP observability chain
     outbound/
       postgres/                      repositories, unit of work, search SQL, migrations, pool
       kafka/                         broker reachability check (readiness)

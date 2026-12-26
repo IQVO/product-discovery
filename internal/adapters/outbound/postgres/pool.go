@@ -5,9 +5,13 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/IQVO/product-discovery/internal/adapters/outbound/pgtrace"
 )
 
 // MaxConns is this adapter's per-process connection ceiling.
@@ -18,6 +22,8 @@ const StatementTimeout = "5s"
 
 // NewPool opens a connection pool against databaseURL with MaxConns and
 // StatementTimeout applied to every connection.
+// The pool is traced by otelpgx (statement text only, never bound argument
+// values) and reports its pool statistics on the global MeterProvider.
 func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	config, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
@@ -28,5 +34,14 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		_, err := conn.Exec(ctx, "SET statement_timeout = '"+StatementTimeout+"'")
 		return err
 	}
-	return pgxpool.NewWithConfig(ctx, config)
+	config.ConnConfig.Tracer = pgtrace.New()
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+	if err := otelpgx.RecordStats(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("postgres: record pool stats: %w", err)
+	}
+	return pool, nil
 }

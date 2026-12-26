@@ -18,7 +18,7 @@ type PriceChanged struct {
 // withdrawn one.
 func (v View) ApplyPriceChanged(f PriceChanged) (View, Outcome, error) {
 	if f.Version < 1 || !currencyRx.MatchString(f.Currency) || f.ListPriceMinor < 0 || f.EffectivePriceMinor < 0 {
-		return v, Stale, invalid("price of %s: version %d currency %q", v.CatalogItemID, f.Version, f.Currency)
+		return v, Stale, invalid("price of %s: version %d or currency is not valid", v.CatalogItemID, f.Version)
 	}
 	if f.Version <= v.PriceVersion {
 		return v, Stale, nil

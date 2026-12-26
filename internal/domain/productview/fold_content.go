@@ -23,7 +23,7 @@ func (v View) ApplyContentPublished(f PublishedContent) (View, Outcome, error) {
 		return v, Stale, invalid("content of %s: revision %d", v.CatalogItemID, f.Revision)
 	}
 	if f.CategoryID != "" && !validCategoryID(f.CategoryID) {
-		return v, Stale, invalid("content of %s: category id %q", v.CatalogItemID, f.CategoryID)
+		return v, Stale, invalid("content of %s: category id is not valid", v.CatalogItemID)
 	}
 	if f.Revision <= v.ContentRevision {
 		return v, Stale, nil

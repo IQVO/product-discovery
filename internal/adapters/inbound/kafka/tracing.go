@@ -2,6 +2,7 @@ package kafka
 
 import (
 	"context"
+	"errors"
 
 	kafkago "github.com/segmentio/kafka-go"
 	"go.opentelemetry.io/otel"
@@ -9,6 +10,8 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/IQVO/product-discovery/internal/application/errdesc"
 )
 
 // consumerTracerName is the instrumentation scope of the consumer spans.
@@ -70,8 +73,55 @@ func (c *Consumer) handleTraced(ctx context.Context, msg kafkago.Message) error 
 
 	err := c.HandleMessage(ctx, msg.Value)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		span.RecordError(errors.New(errdesc.Safe(err)))
+		span.SetStatus(codes.Error, errdesc.Safe(err))
+		return &spanError{err: err, span: span.SpanContext()}
 	}
-	return err
+	return nil
+}
+
+// spanError carries the consumer span of a failed attempt to the run loop, which
+// logs and dead-letters outside that span.
+type spanError struct {
+	err  error
+	span trace.SpanContext
+}
+
+func (e *spanError) Error() string { return e.err.Error() }
+func (e *spanError) Unwrap() error { return e.err }
+
+// errorContext is ctx carrying the consumer span err came from, so the failure's
+// log line has its trace_id and the dead letter continues its trace.
+func errorContext(ctx context.Context, err error) context.Context {
+	var se *spanError
+	if errors.As(err, &se) {
+		return trace.ContextWithSpanContext(ctx, se.span)
+	}
+	return ctx
+}
+
+// startPublishSpan starts the producer span of one published message and returns
+// headers with the W3C context set to that span (replacing any copied from the
+// consumed message).
+func startPublishSpan(ctx context.Context, topic string, headers []kafkago.Header) (context.Context, trace.Span, []kafkago.Header) {
+	ctx, span := otel.Tracer(consumerTracerName).Start(ctx, topic+" publish",
+		trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(
+			semconv.MessagingSystemKafka,
+			semconv.MessagingDestinationName(topic),
+			semconv.MessagingOperationName("publish"),
+		),
+	)
+	carrier := propagation.MapCarrier{}
+	otel.GetTextMapPropagator().Inject(ctx, carrier)
+	out := make([]kafkago.Header, 0, len(headers)+len(carrier))
+	for _, h := range headers {
+		if _, replaced := carrier[h.Key]; !replaced {
+			out = append(out, h)
+		}
+	}
+	for _, key := range carrier.Keys() {
+		out = append(out, kafkago.Header{Key: key, Value: []byte(carrier[key])})
+	}
+	return ctx, span, out
 }

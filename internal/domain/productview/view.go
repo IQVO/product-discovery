@@ -114,7 +114,7 @@ type View struct {
 // Stub returns the invisible row an out-of-order fact creates.
 func Stub(catalogItemID string) (View, error) {
 	if !shared.ValidID(catalogItemID) {
-		return View{}, fmt.Errorf("%w: catalogItemId %q", shared.ErrInvalidFact, catalogItemID)
+		return View{}, fmt.Errorf("%w: catalogItemId is not a valid id", shared.ErrInvalidFact)
 	}
 	return View{CatalogItemID: catalogItemID}, nil
 }
@@ -166,7 +166,7 @@ func Restore(s View) (View, error) {
 	}
 	for _, l := range s.Listings {
 		if !shared.ValidID(l.ListingID) || l.AvailableQty < 0 || (l.State != ListingLive && l.State != ListingSuppressed) {
-			return View{}, fmt.Errorf("%w: stored listing %q", shared.ErrInvalidFact, l.ListingID)
+			return View{}, fmt.Errorf("%w: stored listing is not valid", shared.ErrInvalidFact)
 		}
 	}
 	out := s.Snapshot()

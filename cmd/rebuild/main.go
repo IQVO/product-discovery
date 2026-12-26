@@ -33,9 +33,13 @@ import (
 	"syscall"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+
 	"github.com/IQVO/product-discovery/internal/adapters/outbound/postgres"
 	"github.com/IQVO/product-discovery/internal/adapters/outbound/sources"
 	"github.com/IQVO/product-discovery/internal/adapters/outbound/telemetry"
+	"github.com/IQVO/product-discovery/internal/application/errdesc"
 	"github.com/IQVO/product-discovery/internal/application/usecases"
 	"github.com/IQVO/product-discovery/internal/bootretry"
 )
@@ -68,8 +72,18 @@ func exitCode() int {
 	slog.SetDefault(logger)
 	flush := startTelemetry(ctx, logger, os.Getenv)
 	defer flush()
-	if err := run(ctx, os.Getenv, logger); err != nil {
-		logger.Error("rebuild failed", "error", sanitizeErr(err))
+	return traced(ctx, logger, func(ctx context.Context) error { return run(ctx, os.Getenv, logger) })
+}
+
+// traced runs the job under one root span, so its queries and upstream reads
+// form one trace (otelpgx only adds child spans). The span ends before the
+// deferred telemetry flush.
+func traced(ctx context.Context, logger *slog.Logger, job func(context.Context) error) int {
+	ctx, span := otel.Tracer("product-discovery/rebuild").Start(ctx, "rebuild run")
+	defer span.End()
+	if err := job(ctx); err != nil {
+		span.SetStatus(codes.Error, sanitizeErr(err))
+		logger.ErrorContext(ctx, "rebuild failed", "error", sanitizeErr(err))
 		return 1
 	}
 	return 0
@@ -100,7 +114,7 @@ func run(ctx context.Context, env func(string) string, logger *slog.Logger) erro
 		Consumer: usecases.Consumer{Deps: deps},
 		Sources:  usecases.Sources{Catalog: oa, Listings: oa, Prices: pricing, Contents: content},
 	}.Run(ctx)
-	logger.Info("rebuild finished", "items", rep.Items, "listings", rep.Listings, "prices", rep.Prices,
+	logger.InfoContext(ctx, "rebuild finished", "items", rep.Items, "listings", rep.Listings, "prices", rep.Prices,
 		"contents", rep.Contents, "categories", rep.Categories)
 	return err
 }
@@ -125,14 +139,14 @@ func startTelemetry(ctx context.Context, logger *slog.Logger, env func(string) s
 	endpoint := orDefault(env("OTEL_EXPORTER_OTLP_ENDPOINT"), telemetry.DefaultEndpoint)
 	shutdown, err := telemetry.Setup(ctx, name, orDefault(env("SERVICE_VERSION"), telemetry.DefaultServiceVersion), endpoint)
 	if err != nil {
-		logger.Warn("telemetry disabled", "error", err)
+		logger.Warn("telemetry disabled", "error", errdesc.Safe(err))
 		return func() {}
 	}
 	return func() {
 		flushCtx, cancel := context.WithTimeout(context.Background(), telemetryFlushTimeout)
 		defer cancel()
 		if err := shutdown(flushCtx); err != nil {
-			logger.Warn("telemetry flush failed on shutdown", "error", err)
+			logger.Warn("telemetry flush failed on shutdown", "error", errdesc.Safe(err))
 		}
 	}
 }

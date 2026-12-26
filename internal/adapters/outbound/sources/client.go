@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 // Attempts is how often a read is tried before the rebuild fails; transport
@@ -36,10 +38,14 @@ type Client struct {
 }
 
 func (c Client) httpClient() *http.Client {
+	client := &http.Client{Timeout: 30 * time.Second}
 	if c.HTTP != nil {
-		return c.HTTP
+		injected := *c.HTTP
+		client = &injected
 	}
-	return &http.Client{Timeout: 30 * time.Second}
+	// One client span and the W3C headers per request.
+	client.Transport = otelhttp.NewTransport(client.Transport)
+	return client
 }
 
 // get fetches path with the query and decodes the JSON body into out.
@@ -74,23 +80,24 @@ func (c Client) once(ctx context.Context, target string, out any) (retry bool, e
 		return false, err
 	}
 	req.Header.Set("Accept", "application/json")
+	route, _, _ := strings.Cut(target, "?") // errors never carry a query string
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
-		return true, fmt.Errorf("GET %s: %w", target, err)
+		return true, fmt.Errorf("GET %s: %w", route, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 500 {
-		return true, fmt.Errorf("GET %s: %w: %d", target, ErrUnexpectedStatus, resp.StatusCode)
+		return true, fmt.Errorf("GET %s: %w: %d", route, ErrUnexpectedStatus, resp.StatusCode)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("GET %s: %w: %d", target, ErrUnexpectedStatus, resp.StatusCode)
+		return false, fmt.Errorf("GET %s: %w: %d", route, ErrUnexpectedStatus, resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return true, fmt.Errorf("GET %s: read body: %w", target, err)
+		return true, fmt.Errorf("GET %s: read body: %w", route, err)
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return false, fmt.Errorf("GET %s: decode body: %w", target, err)
+		return false, fmt.Errorf("GET %s: decode body: %w", route, err)
 	}
 	return false, nil
 }

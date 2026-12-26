@@ -57,7 +57,7 @@ internal/
     readmodel/              the projection fold logic's application side
     usecases/               one struct per use case
   adapters/
-    inbound/                http (chi), kafka (the three consumers), a2a, mcp, requestlog
+    inbound/                http (chi), kafka (the three consumers), a2a, mcp; httpobs is the shared HTTP observability chain
     outbound/               postgres, kafka (consumer plumbing), telemetry, sources
                             (the producer snapshot clients used by cmd/rebuild:
                             offer-availability, and the storefront clients for

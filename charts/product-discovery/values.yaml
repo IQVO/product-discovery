@@ -300,6 +300,10 @@ terminationGracePeriodSeconds: 60
 nodeSelector: {}
 tolerations: []
 affinity: {}
+# Deployment environment, rendered as ENVIRONMENT on every component when
+# otel.enabled (the deployment.environment.name OTel resource attribute).
+environment: "local"
+
 # Observability (fleet standard): pod --OTLP/gRPC--> Collector --> Jaeger
 # (traces) and Prometheus (metrics). Export never blocks; otel.enabled=false
 # renders no OTEL_* env at all (the binary then falls back to localhost:4317).

@@ -21,3 +21,4 @@ sidebar_position: 0
 | [0009](./0009-read-only-mcp-server.md) | A read-only MCP server | Accepted (2026-11-14) |
 | [0010](./0010-agent-authority-levels.md) | Agent authority levels on every MCP tool and A2A skill (AS-1) | Accepted (2026-12-06) |
 | [0011](./0011-the-consumers-wait-for-their-topics-before-joining.md) | The consumers wait for their topics to exist before joining their groups (topic metadata poll per consumer, no upper bound, clean cancel; `/readyz` unchanged) | Accepted (2026-12-15); additive; leaves the readiness rule unchanged |
+| [0012](./0012-fleet-observability-standard-v2.md) | Fleet observability standard v2 (every router, pool, outbound call, dead letter and tool) | Accepted (2026-12-25) |

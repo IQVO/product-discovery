@@ -395,4 +395,20 @@ grep -q 'app.kubernetes.io/component: mcp$' <<<"$together" || fail "the full ren
 [[ "$(grep -c '^kind: HTTPRoute' <<<"$together")" == 3 ]] || fail "the full render must carry the api HTTPRoute, the a2a one and the mcp one"
 [[ "$(grep -c '^kind: Job$' <<<"$together")" == 1 ]] || fail "the full render must carry the rebuild Job (ci enables it)"
 
+# Observability standard v2 (ADR 0012): every component gets the OTLP endpoint,
+# its own service name, the version and the environment.
+obs=("${base[@]}" "${everything[@]}" --set mcp.enabled=true --set a2a.enabled=true --set environment=obs-test --set image.tag=9.9.9)
+for component in deployment:product-discovery mcp-deployment:product-discovery-mcp \
+  a2a-deployment:product-discovery-a2a rebuild-job:product-discovery-rebuild; do
+  rendered="$(helm template "$release" "$chart_dir" "${obs[@]}" --show-only "templates/${component%%:*}.yaml")"
+  for kv in "OTEL_EXPORTER_OTLP_ENDPOINT=otel-collector.observability.svc.cluster.local:4317" \
+    "OTEL_SERVICE_NAME=${component#*:}" SERVICE_VERSION=9.9.9 ENVIRONMENT=obs-test; do
+    [[ "$(env_value "$rendered" "${kv%%=*}")" == "${kv#*=}" ]] || fail "${component%%:*}: want $kv"
+  done
+done
+agents="$(helm template "$release" "$chart_dir" "${obs[@]}" --set agents.colocate=true --show-only templates/agents-deployment.yaml)"
+for var in OTEL_EXPORTER_OTLP_ENDPOINT OTEL_SERVICE_NAME SERVICE_VERSION ENVIRONMENT; do
+  [[ "$(grep -c "name: $var\$" <<<"$agents")" == 2 ]] || fail "agents-deployment: $var must be set on both containers"
+done
+
 echo "PASS: product-discovery chart render assertions"

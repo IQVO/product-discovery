@@ -147,7 +147,7 @@ service has no mode: Postgres and Kafka are the only runtime), no
 variables the chart renders itself (the same variable is never set twice).
 */}}
 {{- define "product-discovery.requireCleanExtraEnv" -}}
-{{- $owned := list "HTTP_ADDR" "LOG_LEVEL" "DATABASE_URL" "MIGRATIONS_DATABASE_URL" "KAFKA_BROKERS" "PRICE_BAND_EDGES" "SHUTDOWN_DRAIN_DELAY" "OFFER_AVAILABILITY_CONSUMER_GROUP" "PRODUCT_CONTENT_CONSUMER_GROUP" "PRICING_CONSUMER_GROUP" "OFFER_AVAILABILITY_URL" "PRICING_URL" "PRODUCT_CONTENT_URL" -}}
+{{- $owned := list "HTTP_ADDR" "ENVIRONMENT" "LOG_LEVEL" "DATABASE_URL" "MIGRATIONS_DATABASE_URL" "KAFKA_BROKERS" "PRICE_BAND_EDGES" "SHUTDOWN_DRAIN_DELAY" "OFFER_AVAILABILITY_CONSUMER_GROUP" "PRODUCT_CONTENT_CONSUMER_GROUP" "PRICING_CONSUMER_GROUP" "OFFER_AVAILABILITY_URL" "PRICING_URL" "PRODUCT_CONTENT_URL" -}}
 {{- range .Values.extraEnv -}}
 {{- $name := toString .name -}}
 {{- if hasSuffix "_MODE" $name -}}

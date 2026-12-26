@@ -49,7 +49,7 @@ func New(version int64, cats []Category) (View, error) {
 	v := View{version: version, byID: make(map[string]int, len(cats))}
 	for _, c := range cats {
 		if !shared.ValidID(c.ID) {
-			return View{}, invalid("category id %q", c.ID)
+			return View{}, invalid("a category id is not valid")
 		}
 		if c.Name == "" {
 			return View{}, invalid("category %s has no name", c.ID)
@@ -76,7 +76,7 @@ func (v View) checkParents() error {
 	for _, c := range v.cats {
 		if c.ParentID != "" {
 			if _, ok := v.byID[c.ParentID]; !ok {
-				return invalid("category %s has unknown parent %s", c.ID, c.ParentID)
+				return invalid("category %s has an unknown parent", c.ID)
 			}
 		}
 		seen := map[string]bool{}

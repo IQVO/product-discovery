@@ -69,6 +69,8 @@ spec:
               value: {{ .Values.otel.endpoint | quote }}
             - name: OTEL_SERVICE_NAME
               value: {{ .Values.otel.serviceName | quote }}
+            - name: ENVIRONMENT
+              value: {{ .Values.environment | quote }}
             {{- end }}
             # The three consumers always run. The group ids come from values,
             # never a literal and never the pod name, and are mandatory (the
