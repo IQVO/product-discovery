@@ -51,7 +51,7 @@ func (v View) withListing(l Listing) View {
 // that its state is now known to be LIVE.
 func (v View) ApplyListingCreated(f ListingCreated) (View, Outcome, error) {
 	if !shared.ValidID(f.ListingID) || !shared.ValidID(f.NodeID) {
-		return v, Stale, invalid("listing %q at node %q", f.ListingID, f.NodeID)
+		return v, Stale, invalid("listing id or node id is not valid")
 	}
 	if i := v.listingIndex(f.ListingID); i >= 0 {
 		if v.Listings[i].StateKnown {
@@ -69,7 +69,7 @@ func (v View) ApplyListingCreated(f ListingCreated) (View, Outcome, error) {
 // listing is added LIVE.
 func (v View) ApplyAvailability(f AvailabilityChanged) (View, Outcome, error) {
 	if !shared.ValidID(f.ListingID) || !shared.ValidID(f.NodeID) || f.AvailableQty < 0 || f.AsOf.IsZero() {
-		return v, Stale, invalid("availability of listing %q: qty %d asOf %v", f.ListingID, f.AvailableQty, f.AsOf)
+		return v, Stale, invalid("availability: listing id, qty or asOf is not valid")
 	}
 	l := Listing{ListingID: f.ListingID, NodeID: f.NodeID, State: ListingLive}
 	if i := v.listingIndex(f.ListingID); i >= 0 {
@@ -113,7 +113,7 @@ type ListingSnapshot struct {
 // listing with a known state only the asOf guard may move the quantity.
 func (v View) ApplyListingSnapshot(f ListingSnapshot) (View, Outcome, error) {
 	if !shared.ValidID(f.ListingID) || !shared.ValidID(f.NodeID) {
-		return v, Stale, invalid("listing %q at node %q", f.ListingID, f.NodeID)
+		return v, Stale, invalid("listing id or node id is not valid")
 	}
 	orig := v // a refused snapshot returns the row as it was, not half folded
 	applied := false

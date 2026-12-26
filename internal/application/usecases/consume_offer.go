@@ -88,7 +88,7 @@ func (c Consumer) ApplyListingAvailabilityChanged(ctx context.Context, m Meta, i
 // (ADR 0002 A1).
 func (c Consumer) ApplyListingStateChanged(ctx context.Context, m Meta, in ListingStateChanged) error {
 	if !shared.ValidID(in.ListingID) {
-		return invalidFact("listing id %q", in.ListingID)
+		return invalidFact("listing id is not valid")
 	}
 	return c.handle(ctx, m, func(ctx context.Context) error {
 		itemID, err := c.Listings.Get(ctx, in.ListingID)
@@ -114,7 +114,7 @@ func (c Consumer) ApplyListingStateChanged(ctx context.Context, m Meta, in Listi
 // hold (a poison message).
 func (c Consumer) learn(ctx context.Context, listingID, itemID string) error {
 	if !shared.ValidID(listingID) || !shared.ValidID(itemID) {
-		return invalidFact("listing %q of item %q", listingID, itemID)
+		return invalidFact("listing id or catalogItemId is not valid")
 	}
 	return c.Listings.Put(ctx, listingID, itemID)
 }

@@ -33,3 +33,7 @@ span, MCP tools had none, consumer failure lines carried no `trace_id`, and the 
 - `cmd/a2a` now answers 405, not a JSON-RPC error, to a non-GET request on `/healthz`.
 - Dead-lettered messages carry the dead-lettering span's `traceparent` instead of the publisher's.
 - Dashboards and alerts stay in warehouse-infra and are not part of this decision.
+
+## Redaction
+
+Error text can quote payload and row values, so none of these sinks records it raw: `outbound/pgtrace` redacts otelpgx errors (SQLSTATE kept), `cloudevents.DataAs` and `Decode` name only the kind and field of a decode failure, and consumer logs, spans and `x-dlq-error` use `errdesc.Safe`.
