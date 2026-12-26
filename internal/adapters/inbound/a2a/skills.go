@@ -86,7 +86,9 @@ func answer(ctx context.Context, deps Deps, ec *a2asrv.ExecutorContext) a2a.Even
 
 	res, p := run(ctx, deps.Queries, req.Arguments)
 	if p != nil {
-		span.SetStatus(codes.Error, p.Detail)
+		// The Title is fixed text; the Detail may echo client input.
+		span.RecordError(errors.New(p.Title))
+		span.SetStatus(codes.Error, p.Title)
 		return reply(ec, envelope{Skill: req.Skill, Problem: p}, p.summary())
 	}
 	return reply(ec, envelope{Skill: req.Skill, Data: &res.data}, res.summary)
@@ -180,7 +182,7 @@ type getProductArgs struct {
 // case GET /products uses.
 func searchProducts(ctx context.Context, q usecases.Queries, rawArgs json.RawMessage) (skillResult, *problem) {
 	var args searchProductsArgs
-	if p := decodeArgs(rawArgs, &args, true); p != nil {
+	if p := decodeArgs(ctx, rawArgs, &args, true); p != nil {
 		return skillResult{}, p
 	}
 	if containsNUL(args.Q, args.CategoryID, args.Sort, args.After) {
@@ -195,13 +197,13 @@ func searchProducts(ctx context.Context, q usecases.Queries, rawArgs json.RawMes
 	if args.Limit != nil {
 		if *args.Limit == 0 {
 			// REST: limit=0 is refused, not defaulted.
-			return skillResult{}, problemFromUseCase(&search.ValidationError{Field: "limit", Reason: limitReason}, "")
+			return skillResult{}, problemFromUseCase(ctx, &search.ValidationError{Field: "limit", Reason: limitReason}, "")
 		}
 		in.Limit = *args.Limit
 	}
 	page, err := q.SearchProducts(ctx, in)
 	if err != nil {
-		return skillResult{}, problemFromUseCase(err, "")
+		return skillResult{}, problemFromUseCase(ctx, err, "")
 	}
 	dto := searchDTO(page)
 	return skillResult{data: skillData{Search: &dto}, summary: summarizeSearch(dto)}, nil
@@ -211,7 +213,7 @@ func searchProducts(ctx context.Context, q usecases.Queries, rawArgs json.RawMes
 // case GET /products/{catalogItemId} uses.
 func getProduct(ctx context.Context, q usecases.Queries, rawArgs json.RawMessage) (skillResult, *problem) {
 	var args getProductArgs
-	if p := decodeArgs(rawArgs, &args, false); p != nil {
+	if p := decodeArgs(ctx, rawArgs, &args, false); p != nil {
 		return skillResult{}, p
 	}
 	id := args.CatalogItemID
@@ -221,11 +223,11 @@ func getProduct(ctx context.Context, q usecases.Queries, rawArgs json.RawMessage
 	if len(id) > maxIDLength || containsNUL(id) {
 		// The REST adapter answers 404 for an identifier that cannot name an
 		// item (over-long, or carrying a NUL).
-		return skillResult{}, problemFromUseCase(ports.ErrNotFound, id)
+		return skillResult{}, problemFromUseCase(ctx, ports.ErrNotFound, id)
 	}
 	product, err := q.GetProduct(ctx, id)
 	if err != nil {
-		return skillResult{}, problemFromUseCase(err, id)
+		return skillResult{}, problemFromUseCase(ctx, err, id)
 	}
 	dto := productDTO(product)
 	return skillResult{data: skillData{Product: &dto}, summary: summarizeProduct(dto)}, nil
@@ -239,7 +241,7 @@ const limitReason = "must be an integer between 1 and 500"
 // the REST adapter answers for a query parameter of the wrong type; anywhere
 // else, and for an unknown name, a syntax error or trailing data, it is a 400
 // malformed request.
-func decodeArgs(raw json.RawMessage, dst any, asQuery bool) *problem {
+func decodeArgs(ctx context.Context, raw json.RawMessage, dst any, asQuery bool) *problem {
 	err := decodeStrict(raw, dst)
 	if err == nil {
 		return nil
@@ -252,7 +254,7 @@ func decodeArgs(raw json.RawMessage, dst any, asQuery bool) *problem {
 		if !asQuery {
 			return problemMalformed(fmt.Sprintf("arguments: %s must be a %s", typeErr.Field, typeErr.Type.Kind()))
 		}
-		return problemFromUseCase(&search.ValidationError{Field: typeErr.Field, Reason: typeReason(typeErr.Field, typeErr.Type.Kind().String())}, "")
+		return problemFromUseCase(ctx, &search.ValidationError{Field: typeErr.Field, Reason: typeReason(typeErr.Field, typeErr.Type.Kind().String())}, "")
 	}
 	return problemMalformed(fmt.Sprintf("arguments: %v", err))
 }
@@ -287,14 +289,14 @@ func containsNUL(values ...string) bool {
 // 404, search.ErrValidation is 422 and anything unrecognised is 500, whose
 // detail never leaks the internal message (it is logged instead). The not-found
 // detail is adapter-owned text.
-func problemFromUseCase(err error, itemID string) *problem {
+func problemFromUseCase(ctx context.Context, err error, itemID string) *problem {
 	switch {
 	case errors.Is(err, ports.ErrNotFound):
 		return problemNotFound(fmt.Sprintf("no product exists with catalogItemId %q", truncate(itemID)))
 	case errors.Is(err, search.ErrValidation):
 		return problemValidation(err.Error())
 	default:
-		slog.Error("a2a skill failed", "error", logReplacer.Replace(err.Error()))
+		slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(err.Error()))
 		return problemInternal()
 	}
 }

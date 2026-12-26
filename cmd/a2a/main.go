@@ -87,7 +87,7 @@ func run(ctx context.Context) error {
 
 	srv := &http.Server{
 		Addr:              cfg.addr,
-		Handler:           newAgent(queries, cfg.agentURL, tel.serviceVersion),
+		Handler:           newAgent(queries, cfg.agentURL, tel.serviceVersion, tel.serviceName, logger),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	return serveUntilSignal(ctx, logger, srv)

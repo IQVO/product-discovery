@@ -70,7 +70,7 @@ func seed(t *testing.T) usecases.Queries {
 
 func newTestAgent(t *testing.T) http.Handler {
 	t.Helper()
-	return newAgent(seed(t), testAgentURL, "test")
+	return newAgent(seed(t), testAgentURL, "test", "product-discovery-a2a", slog.New(slog.DiscardHandler))
 }
 
 func TestRouter_HealthzServesOK(t *testing.T) {
@@ -211,7 +211,7 @@ func restGet(t *testing.T, h http.Handler, path string) (int, map[string]any) {
 func TestParity_TheAgentExposesExactlyWhatRESTExposes(t *testing.T) {
 	queries := seed(t)
 	rest := inboundhttp.NewRouter(&inboundhttp.Server{Queries: queries}, slog.New(slog.DiscardHandler), "")
-	agent := agentClient(t, newAgent(queries, testAgentURL, "test"))
+	agent := agentClient(t, newAgent(queries, testAgentURL, "test", "product-discovery-a2a", slog.New(slog.DiscardHandler)))
 
 	t.Run("get product", func(t *testing.T) {
 		for _, id := range []string{"I-1", "I-2"} {

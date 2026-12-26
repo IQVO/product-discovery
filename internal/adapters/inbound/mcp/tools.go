@@ -2,14 +2,22 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/IQVO/product-discovery/internal/application/ports"
 	"github.com/IQVO/product-discovery/internal/application/usecases"
 	"github.com/IQVO/product-discovery/internal/domain/search"
 )
+
+// tracerName is the OTel instrumentation scope of the MCP tool spans.
+const tracerName = "product-discovery/inbound/mcp"
 
 // Reads is the read-only slice of the application layer: EXACTLY the two read
 // use cases the REST adapter exposes for the storefront (GET /products and
@@ -99,8 +107,17 @@ func addTool[In, Out any](
 	handle func(context.Context, In) (Out, error),
 ) {
 	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+		// The name is the registered tool's, never client text.
+		ctx, span := otel.Tracer(tracerName).Start(ctx, "mcp.tool "+tool.Name,
+			trace.WithAttributes(attribute.String("mcp.tool.name", tool.Name)))
+		defer span.End()
+
 		out, err := handle(ctx, in)
 		if err != nil {
+			// Only the slug of "<slug>: <detail>": a detail may echo arguments.
+			slug, _, _ := strings.Cut(err.Error(), ":")
+			span.RecordError(errors.New(slug))
+			span.SetStatus(codes.Error, slug)
 			var zero Out
 			return nil, zero, err
 		}
