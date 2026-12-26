@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/IQVO/product-discovery/internal/adapters/outbound/telemetry"
+	"github.com/IQVO/product-discovery/internal/application/errdesc"
 )
 
 // defaultServiceName is the OTEL_SERVICE_NAME default: the name every span,
@@ -64,7 +65,7 @@ func startTelemetry(logger *slog.Logger, cfg telemetryEnv) (func(), error) {
 		flushCtx, cancel := context.WithTimeout(context.Background(), telemetryFlushTimeout)
 		defer cancel()
 		if err := shutdown(flushCtx); err != nil {
-			logger.Warn("telemetry flush failed on shutdown", "error", err)
+			logger.Warn("telemetry flush failed on shutdown", "error", errdesc.Safe(err))
 		}
 	}, nil
 }

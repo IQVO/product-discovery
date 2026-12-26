@@ -39,6 +39,7 @@ import (
 	"github.com/IQVO/product-discovery/internal/adapters/outbound/postgres"
 	"github.com/IQVO/product-discovery/internal/adapters/outbound/sources"
 	"github.com/IQVO/product-discovery/internal/adapters/outbound/telemetry"
+	"github.com/IQVO/product-discovery/internal/application/errdesc"
 	"github.com/IQVO/product-discovery/internal/application/usecases"
 	"github.com/IQVO/product-discovery/internal/bootretry"
 )
@@ -138,14 +139,14 @@ func startTelemetry(ctx context.Context, logger *slog.Logger, env func(string) s
 	endpoint := orDefault(env("OTEL_EXPORTER_OTLP_ENDPOINT"), telemetry.DefaultEndpoint)
 	shutdown, err := telemetry.Setup(ctx, name, orDefault(env("SERVICE_VERSION"), telemetry.DefaultServiceVersion), endpoint)
 	if err != nil {
-		logger.Warn("telemetry disabled", "error", err)
+		logger.Warn("telemetry disabled", "error", errdesc.Safe(err))
 		return func() {}
 	}
 	return func() {
 		flushCtx, cancel := context.WithTimeout(context.Background(), telemetryFlushTimeout)
 		defer cancel()
 		if err := shutdown(flushCtx); err != nil {
-			logger.Warn("telemetry flush failed on shutdown", "error", err)
+			logger.Warn("telemetry flush failed on shutdown", "error", errdesc.Safe(err))
 		}
 	}
 }
